@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <style>
+        body { 
+            display: flex; 
+            flex-direction: column;
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+            background: #fff0f5; 
+            margin: 0; 
+            overflow: hidden;
+            font-family: sans-serif;
+            touch-action: manipulation; 
+        }
+        canvas { 
+            background: #ffffff; 
+            border-radius: 16px; 
+            box-shadow: 0 10px 30px rgba(186, 115, 140, 0.2); 
+            max-width: 95vw;
+            max-height: 75vh;
+            cursor: pointer;
+        }
+        .hint {
+            margin-top: 15px;
+            color: #b56576;
+            font-size: 15px;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="cakeCanvas" width="400" height="450"></canvas>
+    <div class="hint">Tap play again.</div>
+
+    <script>
+        const canvas = document.getElementById('cakeCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const GRAVITY = 0.45;
+        const BOUNCE = 0.22;
+        let flameTime = 0;
+        let layers = [];
+        let particles = [];
+        let candleLit = true;
+        let smokeParticles = [];
+        
+        // New: Defines the properties and state of the text message
+        let textEffect = {
+            show: false,
+            text: "Happy Birthday!",
+            baseYOffset: -65, // Distance above the wick
+            flickerY: 0,       // Small dynamic offset (float effect)
+            opacity: 0
+        };
+
+        function initCake() {
+            candleLit = true;
+            particles = [];
+            smokeParticles = [];
+            
+            // Reset text effect state on restart
+            textEffect.show = false;
+            textEffect.opacity = 0;
+            textEffect.flickerY = 0;
+
+            layers = [
+                { width: 240, height: 65, cakeColor: '#ffb3c1', icingColor: '#6f4e37', targetY: 350, y: -90, vy: 0, active: true, settled: false },
+                { width: 180, height: 55, cakeColor: '#fff3b0', icingColor: '#ffffff', targetY: 295, y: -180, vy: 0, active: false, settled: false },
+                { width: 120, height: 45, cakeColor: '#a2d2ff', icingColor: '#b5e2fa', targetY: 250, y: -270, vy: 0, active: false, settled: false, hasCandle: true }
+            ];
+        }
+
+        // Upgraded Festival-Style Confetti Blast
+        function createConfetti() {
+            // New: Show and start fading in the text when confetti triggers
+            textEffect.show = true;
+            textEffect.opacity = 0; 
+
+            const colors = [
+                '#ff0055', '#ff5000', '#ffcc00', '#00e676', 
+                '#00e5ff', '#2979ff', '#651fff', '#f50057', 
+                '#ffffff', '#e0e0e0', '#ffd700'
+            ];
+
+            for (let i = 0; i < 300; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 16 + 4; 
+
+                particles.push({
+                    x: canvas.width / 2,
+                    y: 220,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 6,
+                    size: Math.random() * 5 + 3,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    shape: Math.random() > 0.4 ? 'circle' : 'rect',
+                    tilt: Math.random() * 10,
+                    tiltAngle: Math.random() * Math.PI * 2,
+                    tiltAngleSpeed: Math.random() * 0.15 + 0.05,
+                    drag: 0.96,
+                    gravity: 0.15 + Math.random() * 0.1
+                });
+            }
+        }
+
+        function triggerSmoke() {
+            // New: If candle blown out, hide text immediately
+            textEffect.show = false;
+
+            for (let i = 0; i < 12; i++) {
+                smokeParticles.push({
+                    x: canvas.width / 2,
+                    y: 210,
+                    vx: (Math.random() - 0.5) * 1.5,
+                    vy: -Math.random() * 2 - 1,
+                    radius: Math.random() * 4 + 3,
+                    alpha: 0.8
+                });
+            }
+        }
+
+        function drawRoundedRect(x, y, w, h, radius) {
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.arcTo(x + w, y, x + w, y + h, radius);
+            ctx.arcTo(x + w, y + h, x, y + h, radius);
+            ctx.arcTo(x, y + h, x, y, radius);
+            ctx.arcTo(x, y, x + w, y, radius);
+            ctx.closePath();
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            flameTime += 0.15;
+
+            // Update text flicker/float animation
+            textEffect.flickerY = Math.sin(flameTime * 0.5) * 3;
+
+            // Plate Base
+            ctx.fillStyle = '#e0e0e0';
+            ctx.beginPath();
+            ctx.ellipse(canvas.width / 2, 418, 140, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#b0b0b0';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            layers.forEach((layer, index) => {
+                if (layer.active) {
+                    layer.vy += GRAVITY;
+                    layer.y += layer.vy;
+
+                    if (layer.y >= layer.targetY) {
+                        layer.y = layer.targetY;
+                        
+                        if (Math.abs(layer.vy) > 1) {
+                            layer.vy = -layer.vy * BOUNCE;
+                        } else {
+                            layer.vy = 0;
+                            if (!layer.settled) {
+                                layer.settled = true;
+                                if (index < layers.length - 1 && !layers[index + 1].active) {
+                                    layers[index + 1].active = true;
+                                } else if (index === layers.length - 1) {
+                                    createConfetti();
+                                }
+                            }
+                        }
+                    }
+                }
+
+                const x = (canvas.width - layer.width) / 2;
+
+                // 1. Main Cake Body
+                ctx.fillStyle = layer.cakeColor;
+                drawRoundedRect(x, layer.y, layer.width, layer.height, 8);
+                ctx.fill();
+
+                // 2. Wavy Icing
+                ctx.fillStyle = layer.icingColor;
+                const icingHeight = layer.height * 0.35;
+                
+                ctx.beginPath();
+                ctx.moveTo(x, layer.y);
+                ctx.lineTo(x + layer.width, layer.y);
+                ctx.lineTo(x + layer.width, layer.y + icingHeight);
+                
+                const waves = 5;
+                const waveWidth = layer.width / waves;
+                for (let i = waves - 1; i >= 0; i--) {
+                    const cpX = x + (i * waveWidth) + (waveWidth / 2);
+                    const cpY = layer.y + icingHeight + (layer.height * 0.15);
+                    const toX = x + (i * waveWidth);
+                    const toY = layer.y + icingHeight;
+                    ctx.quadraticCurveTo(cpX, cpY, toX, toY);
+                }
+                ctx.closePath();
+                ctx.fill();
+
+                // Outer border
+                ctx.strokeStyle = '#4a3728';
+                ctx.lineWidth = 2.5;
+                drawRoundedRect(x, layer.y, layer.width, layer.height, 8);
+                ctx.stroke();
+
+                // 3. Candle Setup
+                if (layer.hasCandle) {
+                    const candleWidth = 10;
+                    const candleHeight = 35;
+                    const candleX = (canvas.width - candleWidth) / 2;
+                    const candleY = layer.y - candleHeight;
+
+                    // Candle Stick
+                    ctx.fillStyle = '#ff6b6b';
+                    ctx.fillRect(candleX, candleY, candleWidth, candleHeight);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(candleX, candleY + 8, candleWidth, 5);
+                    ctx.fillRect(candleX, candleY + 20, candleWidth, 5);
+                    ctx.strokeStyle = '#4a3728';
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(candleX, candleY, candleWidth, candleHeight);
+
+                    // Wick
+                    ctx.beginPath();
+                    ctx.moveTo(canvas.width / 2, candleY);
+                    ctx.lineTo(canvas.width / 2, candleY - 6);
+                    ctx.strokeStyle = '#000';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    
+                    const wickY = candleY - 6;
+
+                    // Flame
+                    if (candleLit) {
+                        const flameY = candleY - 7;
+                        const flickerOffset = Math.sin(flameTime) * 2;
+                        const flameHeight = 16 + Math.cos(flameTime * 2) * 2;
+
+                        ctx.beginPath();
+                        ctx.moveTo(canvas.width / 2, flameY);
+                        ctx.quadraticCurveTo(canvas.width / 2 - 6 + flickerOffset / 2, flameY - flameHeight / 2, canvas.width / 2, flameY - flameHeight);
+                        ctx.quadraticCurveTo(canvas.width / 2 + 6 + flickerOffset / 2, flameY - flameHeight / 2, canvas.width / 2, flameY);
+                        ctx.fillStyle = '#ff9f43';
+                        ctx.fill();
+
+                        ctx.beginPath();
+                        ctx.moveTo(canvas.width / 2, flameY);
+                        ctx.quadraticCurveTo(canvas.width / 2 - 3 + flickerOffset / 2, flameY - flameHeight * 0.4, canvas.width / 2, flameY - flameHeight * 0.7);
+                        ctx.quadraticCurveTo(canvas.width / 2 + 3 + flickerOffset / 2, flameY - flameHeight * 0.4, canvas.width / 2, flameY);
+                        ctx.fillStyle = '#fff200';
+                        ctx.fill();
+                    }
+                    
+                    // New: Draw Happy Birthday Text on Top of Candle
+                    if (textEffect.show) {
+                        if (textEffect.opacity < 1) textEffect.opacity += 0.05; // Fade in
+
+                        ctx.save();
+                        ctx.globalAlpha = textEffect.opacity;
+                        ctx.fillStyle = '#b56576';
+                        ctx.strokeStyle = 'white';
+                        ctx.lineWidth = 3;
+                        ctx.font = 'bold 26px sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        
+                        const textY = wickY + textEffect.baseYOffset + textEffect.flickerY;
+                        const textX = canvas.width / 2;
+                        
+                        // Draw outline then fill
+                        ctx.strokeText(textEffect.text, textX, textY);
+                        ctx.fillText(textEffect.text, textX, textY);
+                        ctx.restore();
+                    }
+                }
+            });
+
+            // Update & Render Smoke Particles
+            smokeParticles.forEach((p, idx) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= 0.015;
+                p.radius += 0.1;
+
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.alpha);
+                ctx.fillStyle = '#aaa';
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                if (p.alpha <= 0) smokeParticles.splice(idx, 1);
+            });
+
+            // Render Festival Confetti Engine
+            particles.forEach((p, idx) => {
+                p.vx *= p.drag;
+                p.vy *= p.drag;
+                p.vy += p.gravity;
+                
+                p.x += p.vx;
+                p.y += p.vy;
+
+                p.tiltAngle += p.tiltAngleSpeed;
+                p.tilt = Math.sin(p.tiltAngle) * 12;
+
+                ctx.save();
+                ctx.fillStyle = p.color;
+                ctx.translate(p.x, p.y);
+
+                if (p.shape === 'circle') {
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, p.size, Math.max(1, Math.abs(p.tilt / 2)), 0, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillRect(-p.size / 2, p.tilt / 2, p.size, p.size * 1.5);
+                }
+                
+                ctx.restore();
+
+                if (p.y > canvas.height + 20) particles.splice(idx, 1);
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const clickX = e.clientX - rect.left;
+            const clickY = e.clientY - rect.top;
+
+            const candleAreaX = canvas.width / 2;
+            const topLayer = layers[2];
+            const candleAreaY = topLayer.y - 20;
+
+            if (topLayer.settled && candleLit && Math.hypot(clickX - candleAreaX, clickY - candleAreaY) < 45) {
+                candleLit = false;
+                triggerSmoke();
+            } else {
+                initCake();
+            }
+        });
+
+        initCake();
+        animate();
+    </script>
+</body>
+</html>
